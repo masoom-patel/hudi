@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card">
+    <h2><i class="fas fa-search"></i> Data Explorer</h2>
+    
+    {% if table_loaded %}
+        <div class="column-stats">
+            <div class="stat-item">
+                <div class="stat-value">{{ row_count }}</div>
+                <div class="stat-label">Total Rows</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value">{{ column_count }}</div>
+                <div class="stat-label">Columns</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value">{{ table_name }}</div>
+                <div class="stat-label">Table Name</div>
+            </div>
+        </div>
+    {% else %}
+        <div style="text-align: center; padding: 2rem;">
+            <i class="fas fa-exclamation-triangle" style="font-size: 2rem; color: #f59e0b; margin-bottom: 1rem;"></i>
+            <p>Please connect to a Hudi dataset first.</p>
+            <a href="{{ url_for('connect') }}" class="btn btn-primary">
+                <i class="fas fa-plug"></i> Connect
+            </a>
+        </div>
+    {% endif %}
+</div>
+
+{% if table_loaded and columns %}
+<div class="card">
+    <h3><i class="fas fa-columns"></i> Column Analysis</h3>
+    
+    <div class="form-group">
+        <label class="form-label">Select Column to Analyze</label>
+        <select class="form-control" onchange="analyzeColumn(this.value)">
+            <option value="">Choose a column...</option>
+            {% for column in columns %}
+            <option value="{{ column }}">{{ column }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    
+    <div id="columnAnalysis"></div>
+</div>
+
+<div class="card">
+    <h3><i class="fas fa-eye"></i> Data Preview</h3>
+    {% if data_preview %}
+        {{ data_preview | safe }}
+    {% else %}
+        <p>No data preview available</p>
+    {% endif %}
+</div>
+{% endif %}
+
+<script>
+function analyzeColumn(columnName) {
+    if (!columnName) {
+        document.getElementById('columnAnalysis').innerHTML = '';
+        return;
+    }
+    
+    fetch(`/column-analysis/${columnName}`)
+        .then(response => response.json())
+        .then(data => {
+            let html = `
+                <div style="margin-top: 1rem; padding: 1rem; background: #f8fafc; border-radius: 10px;">
+                    <h4>Analysis for: ${data.column}</h4>
+                    <div class="column-stats">
+                        <div class="stat-item">
+                            <div class="stat-value">${data.data_type}</div>
+                            <div class="stat-label">Data Type</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value">${data.null_count}</div>
+                            <div class="stat-label">Null Values</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value">${data.null_percentage.toFixed(1)}%</div>
+                            <div class="stat-label">Null Percentage</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value">${data.unique_count}</div>
+                            <div class="stat-label">Unique Values</div>
+                        </div>
+            `;
+            
+            if (data.min !== undefined) {
+                html += `
+                        <div class="stat-item">
+                            <div class="stat-value">${data.min}</div>
+                            <div class="stat-label">Minimum</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value">${data.max}</div>
+                            <div class="stat-label">Maximum</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value">${data.mean.toFixed(2)}</div>
+                            <div class="stat-label">Mean</div>
+                        </div>
+                `;
+            }
+            
+            if (data.top_values) {
+                html += `
+                        <div class="stat-item" style="grid-column: 1 / -1;">
+                            <div class="stat-label">Top Values</div>
+                            <div style="font-size: 0.9rem; margin-top: 0.5rem;">
+                `;
+                Object.entries(data.top_values).slice(0, 5).forEach(([value, count]) => {
+                    html += `<div>${value}: ${count}</div>`;
+                });
+                html += `</div></div>`;
+            }
+            
+            html += `
+                    </div>
+                    <div id="columnChart" style="height: 300px; margin-top: 1rem;"></div>
+                </div>
+            `;
+            
+            document.getElementById('columnAnalysis').innerHTML = html;
+            
+            if (data.chart) {
+                const chartData = JSON.parse(data.chart);
+                chartData.layout = chartData.layout || {};
+                chartData.layout.margin = { t: 40, b: 40, l: 40, r: 20 };
+                chartData.layout.font = { family: 'Segoe UI' };
+                Plotly.newPlot('columnChart', chartData.data, chartData.layout, {responsive: true});
+            }
+        })
+        .catch(error => {
+            console.error('Error analyzing column:', error);
+            document.getElementById('columnAnalysis').innerHTML = 
+                '<div class="alert alert-danger">Error analyzing column</div>';
+        });
+}
+</script>
+{% endblock %}

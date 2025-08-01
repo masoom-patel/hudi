@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+        <h2><i class="fas fa-chart-bar"></i> Analytics Dashboard</h2>
+        <button class="btn btn-primary" onclick="toggleAddChart()">
+            <i class="fas fa-plus"></i> Add Chart
+        </button>
+    </div>
+
+    {% if not table_loaded %}
+        <div class="alert alert-warning">
+            Please connect to a Hudi dataset first to create analytics.
+            <a href="{{ url_for('connect') }}" class="btn btn-primary" style="margin-left: 1rem;">Connect</a>
+        </div>
+    {% else %}
+        <!-- Add Chart Form -->
+        <div id="addChartForm" style="display: none; margin-bottom: 2rem; padding: 2rem; background: #f8fafc; border-radius: 15px;">
+            <h3>Add New Chart</h3>
+            <form method="POST" action="{{ url_for('add_chart') }}">
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+                    <div class="form-group">
+                        <label class="form-label">Chart Type</label>
+                        <select name="chart_type" class="form-control" onchange="updateChartFields(this.value)">
+                            <option value="bar">Bar Chart</option>
+                            <option value="line">Line Chart</option>
+                            <option value="pie">Pie Chart</option>
+                            <option value="scatter">Scatter Plot</option>
+                            <option value="kpi">KPI Card</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Chart Title</label>
+                        <input type="text" name="chart_title" class="form-control" required placeholder="Enter chart title">
+                    </div>
+                    <div class="form-group" id="xColumnGroup">
+                        <label class="form-label">X Column</label>
+                        <select name="x_column" class="form-control">
+                            {% for column in columns %}
+                            <option value="{{ column }}">{{ column }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group" id="yColumnGroup">
+                        <label class="form-label">Y Column</label>
+                        <select name="y_column" class="form-control">
+                            <option value="count">Count</option>
+                            {% for column in numeric_columns %}
+                            <option value="{{ column }}">{{ column }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group" id="limitGroup">
+                        <label class="form-label">Limit</label>
+                        <input type="number" name="limit" class="form-control" value="10" min="1" max="50">
+                    </div>
+                    <!-- KPI specific fields -->
+                    <div class="form-group" id="metricTypeGroup" style="display: none;">
+                        <label class="form-label">Metric Type</label>
+                        <select name="metric_type" class="form-control">
+                            <option value="count">Count</option>
+                            <option value="sum">Sum</option>
+                            <option value="avg">Average</option>
+                            <option value="min">Minimum</option>
+                            <option value="max">Maximum</option>
+                            <option value="unique">Unique Count</option>
+                        </select>
+                    </div>
+                    <div class="form-group" id="metricColumnGroup" style="display: none;">
+                        <label class="form-label">Metric Column</label>
+                        <select name="metric_column" class="form-control">
+                            <option value="">None</option>
+                            {% for column in columns %}
+                            <option value="{{ column }}">{{ column }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <!-- Pie chart specific fields -->
+                    <div class="form-group" id="namesColumnGroup" style="display: none;">
+                        <label class="form-label">Names Column</label>
+                        <select name="names_column" class="form-control">
+                            {% for column in columns %}
+                            <option value="{{ column }}">{{ column }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group" id="valuesColumnGroup" style="display: none;">
+                        <label class="form-label">Values Column</label>
+                        <select name="values_column" class="form-control">
+                            <option value="count">Count</option>
+                            {% for column in numeric_columns %}
+                            <option value="{{ column }}">{{ column }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <!-- Scatter plot specific fields -->
+                    <div class="form-group" id="colorColumnGroup" style="display: none;">
+                        <label class="form-label">Color Column (Optional)</label>
+                        <select name="color_column" class="form-control">
+                            <option value="">None</option>
+                            {% for column in columns %}
+                            <option value="{{ column }}">{{ column }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-plus"></i> Create Chart
+                </button>
+                <button type="button" class="btn btn-secondary" onclick="toggleAddChart()">
+                    Cancel
+                </button>
+            </form>
+        </div>
+
+        <!-- KPI Cards -->
+        {% if kpis %}
+        <div class="kpi-grid">
+            {% for kpi in kpis %}
+            <div class="kpi-card">
+                <div class="kpi-value">{{ kpi.value }}</div>
+                <div class="kpi-title">{{ kpi.title }}</div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- Charts Grid -->
+        {% if viz_charts %}
+        <div class="charts-grid">
+            {% for chart in viz_charts %}
+            <div class="chart-card">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                    <div class="chart-title">{{ chart.title }}</div>
+                    <a href="{{ url_for('remove_chart', chart_index=loop.index0) }}" 
+                       class="btn btn-danger" 
+                       style="padding: 0.25rem 0.5rem; font-size: 0.8rem;"
+                       onclick="return confirm('Are you sure you want to remove this chart?')">
+                        <i class="fas fa-times"></i>
+                    </a>
+                </div>
+                <div id="{{ chart.chart_id }}" style="height: 300px;"></div>
+                <script>
+                    (function() {
+                        const chartData = {{ chart.chart_json | safe }};
+                        if (chartData && chartData.data) {
+                            chartData.layout = chartData.layout || {};
+                            chartData.layout.margin = { t: 20, b: 40, l: 40, r: 20 };
+                            chartData.layout.font = { family: 'Segoe UI' };
+                            Plotly.newPlot('{{ chart.chart_id }}', chartData.data, chartData.layout, {responsive: true});
+                        }
+                    })();
+                </script>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div style="text-align: center; padding: 4rem 2rem; color: #6b7280;">
+            <i class="fas fa-chart-bar" style="font-size: 4rem; margin-bottom: 2rem; color: #d1d5db;"></i>
+            <h3>No Charts Yet</h3>
+            <p>Click "Add Chart" to create your first visualization</p>
+        </div>
+        {% endif %}
+    {% endif %}
+</div>
+
+<script>
+function toggleAddChart() {
+    const form = document.getElementById('addChartForm');
+    form.style.display = form.style.display === 'none' ? 'block' : 'none';
+}
+
+function updateChartFields(chartType) {
+    // Hide all optional fields first
+    const optionalFields = ['metricTypeGroup', 'metricColumnGroup', 'namesColumnGroup', 'valuesColumnGroup', 'colorColumnGroup'];
+    optionalFields.forEach(id => {
+        const element = document.getElementById(id);
+        if (element) element.style.display = 'none';
+    });
+    
+    // Show/hide fields based on chart type
+    switch(chartType) {
+        case 'kpi':
+            document.getElementById('xColumnGroup').style.display = 'none';
+            document.getElementById('yColumnGroup').style.display = 'none';
+            document.getElementById('limitGroup').style.display = 'none';
+            document.getElementById('metricTypeGroup').style.display = 'block';
+            document.getElementById('metricColumnGroup').style.display = 'block';
+            break;
+        case 'pie':
+            document.getElementById('xColumnGroup').style.display = 'none';
+            document.getElementById('yColumnGroup').style.display = 'none';
+            document.getElementById('namesColumnGroup').style.display = 'block';
+            document.getElementById('valuesColumnGroup').style.display = 'block';
+            break;
+        case 'scatter':
+            document.getElementById('xColumnGroup').style.display = 'block';
+            document.getElementById('yColumnGroup').style.display = 'block';
+            document.getElementById('colorColumnGroup').style.display = 'block';
+            document.getElementById('limitGroup').style.display = 'none';
+            break;
+        default:
+            document.getElementById('xColumnGroup').style.display = 'block';
+            document.getElementById('yColumnGroup').style.display = 'block';
+            document.getElementById('limitGroup').style.display = 'block';
+    }
+}
+</script>
+{% endblock %}

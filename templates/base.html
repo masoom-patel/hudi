@@ -1,0 +1,1316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hudi Analytics Dashboard</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.26.0/plotly.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #333;
+        }
+
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 1rem 2rem;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+
+        .header-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .nav-tabs {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .nav-tab {
+            padding: 0.5rem 1rem;
+            background: transparent;
+            border: 2px solid #667eea;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            color: #667eea;
+            font-weight: 500;
+        }
+
+        .nav-tab:hover, .nav-tab.active {
+            background: #667eea;
+            color: white;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+        }
+
+        .connection-status {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            font-size: 0.9rem;
+        }
+
+        .status-connected {
+            background: #10b981;
+            color: white;
+        }
+
+        .status-disconnected {
+            background: #ef4444;
+            color: white;
+        }
+
+        .main-container {
+            max-width: 1200px;
+            margin: 2rem auto;
+            padding: 0 2rem;
+        }
+
+        .tab-content {
+            display: none;
+            animation: fadeIn 0.5s ease-in;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 2rem;
+            margin-bottom: 2rem;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .kpi-card {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            padding: 2rem;
+            border-radius: 15px;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .kpi-card::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            right: -50%;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.1);
+            transform: rotate(45deg);
+            transition: all 0.3s ease;
+        }
+
+        .kpi-card:hover::before {
+            top: -100%;
+            right: -100%;
+        }
+
+        .kpi-value {
+            font-size: 2.5rem;
+            font-weight: bold;
+            margin-bottom: 0.5rem;
+        }
+
+        .kpi-title {
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 2rem;
+        }
+
+        .chart-card {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            padding: 1.5rem;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+        }
+
+        .chart-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            color: #333;
+        }
+
+        .form-group {
+            margin-bottom: 1.5rem;
+        }
+
+        .form-label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: 500;
+            color: #374151;
+        }
+
+        .form-input, .form-select, .form-textarea {
+            width: 100%;
+            padding: 0.75rem;
+            border: 2px solid #e5e7eb;
+            border-radius: 10px;
+            font-size: 1rem;
+            transition: all 0.3s ease;
+        }
+
+        .form-input:focus, .form-select:focus, .form-textarea:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .form-textarea {
+            min-height: 120px;
+            resize: vertical;
+            font-family: 'Courier New', monospace;
+        }
+
+        .btn {
+            padding: 0.75rem 2rem;
+            border: none;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+        }
+
+        .btn-secondary {
+            background: #6b7280;
+            color: white;
+        }
+
+        .btn-success {
+            background: #10b981;
+            color: white;
+        }
+
+        .btn-danger {
+            background: #ef4444;
+            color: white;
+        }
+
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1rem;
+            background: white;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .data-table th {
+            background: #667eea;
+            color: white;
+            padding: 1rem;
+            text-align: left;
+            font-weight: 600;
+        }
+
+        .data-table td {
+            padding: 0.75rem 1rem;
+            border-bottom: 1px solid #e5e7eb;
+        }
+
+        .data-table tr:hover {
+            background: #f9fafb;
+        }
+
+        .query-history {
+            max-height: 200px;
+            overflow-y: auto;
+            border: 1px solid #e5e7eb;
+            border-radius: 10px;
+            padding: 0.5rem;
+        }
+
+        .query-item {
+            padding: 0.5rem;
+            margin-bottom: 0.5rem;
+            background: #f3f4f6;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.2s ease;
+        }
+
+        .query-item:hover {
+            background: #e5e7eb;
+        }
+
+        .alert {
+            padding: 1rem;
+            border-radius: 10px;
+            margin-bottom: 1rem;
+            display: none;
+        }
+
+        .alert.show {
+            display: block;
+            animation: slideDown 0.3s ease;
+        }
+
+        .alert-success {
+            background: #d1fae5;
+            color: #065f46;
+            border: 1px solid #a7f3d0;
+        }
+
+        .alert-error {
+            background: #fee2e2;
+            color: #991b1b;
+            border: 1px solid #fca5a5;
+        }
+
+        .alert-warning {
+            background: #fef3c7;
+            color: #92400e;
+            border: 1px solid #fcd34d;
+        }
+
+        @keyframes slideDown {
+            from { transform: translateY(-10px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .column-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+
+        .stat-item {
+            background: #f8fafc;
+            padding: 1rem;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .stat-label {
+            font-size: 0.9rem;
+            color: #6b7280;
+            margin-top: 0.25rem;
+        }
+
+        .performance-panel {
+            background: linear-gradient(135deg, #1f2937, #374151);
+            color: white;
+            padding: 1.5rem;
+            border-radius: 15px;
+            margin-bottom: 2rem;
+        }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 1rem;
+        }
+
+        .metric-item {
+            text-align: center;
+            padding: 1rem;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+        }
+
+        .add-chart-form {
+            display: none;
+            margin-top: 2rem;
+            padding: 2rem;
+            background: #f8fafc;
+            border-radius: 15px;
+        }
+
+        .add-chart-form.show {
+            display: block;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @media (max-width: 768px) {
+            .header-content {
+                flex-direction: column;
+                gap: 1rem;
+            }
+
+            .nav-tabs {
+                flex-wrap: wrap;
+                justify-content: center;
+            }
+
+            .main-container {
+                padding: 0 1rem;
+            }
+
+            .kpi-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .charts-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">
+                <i class="fas fa-database"></i>
+                Hudi Analytics Dashboard
+            </div>
+            <nav class="nav-tabs">
+                <button class="nav-tab active" onclick="showTab('home')">
+                    <i class="fas fa-home"></i> Dashboard
+                </button>
+                <button class="nav-tab" onclick="showTab('connect')">
+                    <i class="fas fa-plug"></i> Connect
+                </button>
+                <button class="nav-tab" onclick="showTab('explorer')">
+                    <i class="fas fa-search"></i> Data Explorer
+                </button>
+                <button class="nav-tab" onclick="showTab('sql')">
+                    <i class="fas fa-code"></i> SQL Query
+                </button>
+                <button class="nav-tab" onclick="showTab('analytics')">
+                    <i class="fas fa-chart-bar"></i> Analytics
+                </button>
+            </nav>
+            <div class="connection-status" id="connectionStatus">
+                <i class="fas fa-times-circle"></i>
+                <span>Disconnected</span>
+            </div>
+        </div>
+    </header>
+
+    <div class="main-container">
+        <!-- Alert Container -->
+        <div id="alertContainer"></div>
+
+        <!-- Home Tab -->
+        <div id="home" class="tab-content active">
+            <div class="performance-panel">
+                <h3><i class="fas fa-tachometer-alt"></i> Performance Metrics</h3>
+                <div class="metrics-grid" id="performanceMetrics">
+                    <div class="metric-item">
+                        <div class="stat-value">--</div>
+                        <div class="stat-label">Memory Usage</div>
+                    </div>
+                    <div class="metric-item">
+                        <div class="stat-value">--</div>
+                        <div class="stat-label">Data Processed</div>
+                    </div>
+                    <div class="metric-item">
+                        <div class="stat-value">--</div>
+                        <div class="stat-label">Spark Tasks</div>
+                    </div>
+                    <div class="metric-item">
+                        <div class="stat-value">--</div>
+                        <div class="stat-label">Last Updated</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="kpi-grid" id="kpiGrid">
+                <div class="kpi-card">
+                    <div class="kpi-value">0</div>
+                    <div class="kpi-title">Total Records</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-value">0</div>
+                    <div class="kpi-title">Unique Patients</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-value">0</div>
+                    <div class="kpi-title">Data Sources</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-value">0</div>
+                    <div class="kpi-title">Processing Time</div>
+                </div>
+            </div>
+
+            <div class="charts-grid" id="chartsGrid">
+                <div class="chart-card">
+                    <div class="chart-title">Sample Distribution</div>
+                    <div id="sampleChart" style="height: 300px;"></div>
+                </div>
+                <div class="chart-card">
+                    <div class="chart-title">Data Trends</div>
+                    <div id="trendChart" style="height: 300px;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Connect Tab -->
+        <div id="connect" class="tab-content">
+            <div class="card">
+                <h2><i class="fas fa-plug"></i> Connect to Hudi Table</h2>
+                <form id="connectForm">
+                    <div class="form-group">
+                        <label class="form-label">Hudi Path</label>
+                        <input type="text" class="form-input" id="hudiPath" 
+                               value="file:///C:/tmp/hudi_csv_data/okt" 
+                               placeholder="Enter Hudi table path">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Table Name</label>
+                        <input type="text" class="form-input" id="tableName" 
+                               value="okt_table" 
+                               placeholder="Enter table name">
+                    </div>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-play"></i> Connect
+                    </button>
+                    <button type="button" class="btn btn-secondary" onclick="disconnect()">
+                        <i class="fas fa-stop"></i> Disconnect
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Data Explorer Tab -->
+        <div id="explorer" class="tab-content">
+            <div class="card">
+                <h2><i class="fas fa-search"></i> Data Explorer</h2>
+                <div class="column-stats" id="dataStats">
+                    <div class="stat-item">
+                        <div class="stat-value" id="rowCount">0</div>
+                        <div class="stat-label">Total Rows</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="columnCount">0</div>
+                        <div class="stat-label">Columns</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="dataSize">0 MB</div>
+                        <div class="stat-label">Data Size</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3>Column Analysis</h3>
+                <div class="form-group">
+                    <label class="form-label">Select Column</label>
+                    <select class="form-select" id="columnSelect" onchange="analyzeColumn()">
+                        <option value="">Choose a column to analyze...</option>
+                    </select>
+                </div>
+                <div id="columnAnalysis"></div>
+            </div>
+
+            <div class="card">
+                <h3>Data Preview</h3>
+                <div id="dataPreview">
+                    <p>Connect to a Hudi table to preview data...</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- SQL Query Tab -->
+        <div id="sql" class="tab-content">
+            <div class="card">
+                <h2><i class="fas fa-code"></i> SQL Query Interface</h2>
+                <div class="form-group">
+                    <label class="form-label">SQL Query</label>
+                    <textarea class="form-textarea" id="sqlQuery" 
+                              placeholder="SELECT * FROM okt_table LIMIT 100"></textarea>
+                </div>
+                <div style="display: flex; gap: 1rem; margin-bottom: 1rem;">
+                    <button class="btn btn-primary" onclick="executeQuery()">
+                        <i class="fas fa-play"></i> Execute Query
+                    </button>
+                    <button class="btn btn-success" onclick="saveQuery()">
+                        <i class="fas fa-save"></i> Save Query
+                    </button>
+                    <button class="btn btn-secondary" onclick="downloadResults()">
+                        <i class="fas fa-download"></i> Download CSV
+                    </button>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Query History</label>
+                    <div class="query-history" id="queryHistory">
+                        <div class="query-item">SELECT COUNT(*) FROM okt_table</div>
+                        <div class="query-item">SELECT * FROM okt_table LIMIT 10</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card" id="queryResults" style="display: none;">
+                <h3>Query Results</h3>
+                <div id="resultsContainer"></div>
+            </div>
+        </div>
+
+        <!-- Analytics Tab -->
+        <div id="analytics" class="tab-content">
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+                    <h2><i class="fas fa-chart-bar"></i> Analytics Dashboard</h2>
+                    <button class="btn btn-primary" onclick="toggleAddChart()">
+                        <i class="fas fa-plus"></i> Add Chart
+                    </button>
+                </div>
+
+                <div class="add-chart-form" id="addChartForm">
+                    <h3>Add New Chart</h3>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+                        <div class="form-group">
+                            <label class="form-label">Chart Type</label>
+                            <select class="form-select" id="chartType">
+                                <option value="bar">Bar Chart</option>
+                                <option value="line">Line Chart</option>
+                                <option value="pie">Pie Chart</option>
+                                <option value="scatter">Scatter Plot</option>
+                                <option value="kpi">KPI Card</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Chart Title</label>
+                            <input type="text" class="form-input" id="chartTitle" placeholder="Enter chart title">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">X Column</label>
+                            <select class="form-select" id="xColumn">
+                                <option value="">Select column...</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Y Column</label>
+                            <select class="form-select" id="yColumn">
+                                <option value="">Select column...</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button class="btn btn-primary" onclick="addChart()">
+                        <i class="fas fa-plus"></i> Create Chart
+                    </button>
+                </div>
+
+                <div class="charts-grid" id="analyticsCharts">
+                    <div class="chart-card">
+                        <div class="chart-title">Sample Analytics Chart</div>
+                        <div id="analyticsChart1" style="height: 300px;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global state
+        let isConnected = false;
+        let currentData = [];
+        let columns = [];
+        let queryHistory = ['SELECT COUNT(*) FROM okt_table', 'SELECT * FROM okt_table LIMIT 10'];
+
+        // Tab switching
+        function showTab(tabName) {
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            document.querySelectorAll('.nav-tab').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            
+            document.getElementById(tabName).classList.add('active');
+            event.target.classList.add('active');
+        }
+
+        // Connection management
+        document.getElementById('connectForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            connect();
+        });
+
+        function connect() {
+            const hudiPath = document.getElementById('hudiPath').value;
+            const tableName = document.getElementById('tableName').value;
+            
+            if (!hudiPath || !tableName) {
+                showAlert('Please fill in all connection fields', 'error');
+                return;
+            }
+
+            showAlert('Connecting to Hudi table...', 'warning');
+            
+            // Simulate connection
+            setTimeout(() => {
+                isConnected = true;
+                updateConnectionStatus();
+                generateSampleData();
+                showAlert('Successfully connected to Hudi table!', 'success');
+                updateDashboard();
+            }, 2000);
+        }
+
+        function disconnect() {
+            isConnected = false;
+            updateConnectionStatus();
+            showAlert('Disconnected from Hudi table', 'warning');
+            resetDashboard();
+        }
+
+        function updateConnectionStatus() {
+            const statusEl = document.getElementById('connectionStatus');
+            if (isConnected) {
+                statusEl.className = 'connection-status status-connected';
+                statusEl.innerHTML = '<i class="fas fa-check-circle"></i><span>Connected</span>';
+            } else {
+                statusEl.className = 'connection-status status-disconnected';
+                statusEl.innerHTML = '<i class="fas fa-times-circle"></i><span>Disconnected</span>';
+            }
+        }
+
+        // Generate sample data for demo
+        function generateSampleData() {
+            columns = ['PatientID', 'Age', 'Gender', 'Diagnosis', 'Treatment', 'Date'];
+            currentData = [];
+            
+            const genders = ['Male', 'Female'];
+            const diagnoses = ['Hypertension', 'Diabetes', 'Asthma', 'Flu', 'Migraine'];
+            const treatments = ['Medication', 'Surgery', 'Therapy', 'Observation'];
+            
+            for (let i = 0; i < 1000; i++) {
+                currentData.push({
+                    PatientID: `P${1000 + i}`,
+                    Age: Math.floor(Math.random() * 80) + 18,
+                    Gender: genders[Math.floor(Math.random() * genders.length)],
+                    Diagnosis: diagnoses[Math.floor(Math.random() * diagnoses.length)],
+                    Treatment: treatments[Math.floor(Math.random() * treatments.length)],
+                    Date: new Date(2023, Math.floor(Math.random() * 12), Math.floor(Math.random() * 28) + 1).toISOString().split('T')[0]
+                });
+            }
+            
+            updateColumnSelects();
+            updateDataStats();
+        }
+
+        function updateColumnSelects() {
+            const selects = ['columnSelect', 'xColumn', 'yColumn'];
+            selects.forEach(selectId => {
+                const select = document.getElementById(selectId);
+                select.innerHTML = selectId === 'columnSelect' ? '<option value="">Choose a column to analyze...</option>' : '<option value="">Select column...</option>';
+                columns.forEach(col => {
+                    const option = document.createElement('option');
+                    option.value = col;
+                    option.textContent = col;
+                    select.appendChild(option);
+                });
+            });
+        }
+
+        function updateDataStats() {
+            document.getElementById('rowCount').textContent = currentData.length.toLocaleString();
+            document.getElementById('columnCount').textContent = columns.length;
+            document.getElementById('dataSize').textContent = ((currentData.length * columns.length * 8) / (1024 * 1024)).toFixed(2) + ' MB';
+        }
+
+        // Dashboard updates
+        function updateDashboard() {
+            if (!isConnected) return;
+            
+            // Update KPIs
+            const kpiCards = document.querySelectorAll('.kpi-card .kpi-value');
+            kpiCards[0].textContent = currentData.length.toLocaleString();
+            kpiCards[1].textContent = new Set(currentData.map(d => d.PatientID)).size.toLocaleString();
+            kpiCards[2].textContent = '5';
+            kpiCards[3].textContent = '0.5s';
+            
+            // Create sample charts
+            createSampleChart();
+            createTrendChart();
+            
+            // Update performance metrics
+            updatePerformanceMetrics();
+        }
+
+        function resetDashboard() {
+            const kpiCards = document.querySelectorAll('.kpi-card .kpi-value');
+            kpiCards.forEach(card => card.textContent = '0');
+            
+            document.getElementById('sampleChart').innerHTML = '';
+            document.getElementById('trendChart').innerHTML = '';
+        }
+
+        function createSampleChart() {
+            if (!currentData.length) return;
+            
+            const genderCounts = currentData.reduce((acc, d) => {
+                acc[d.Gender] = (acc[d.Gender] || 0) + 1;
+                return acc;
+            }, {});
+            
+            const data = [{
+                values: Object.values(genderCounts),
+                labels: Object.keys(genderCounts),
+                type: 'pie',
+                marker: {
+                    colors: ['#667eea', '#764ba2', '#f093fb']
+                }
+            }];
+            
+            const layout = {
+                margin: { t: 0, b: 0, l: 0, r: 0 },
+                font: { family: 'Segoe UI' }
+            };
+            
+            Plotly.newPlot('sampleChart', data, layout, {responsive: true});
+        }
+
+        function createTrendChart() {
+            if (!currentData.length) return;
+            
+            const diagnosisCounts = currentData.reduce((acc, d) => {
+                acc[d.Diagnosis] = (acc[d.Diagnosis] || 0) + 1;
+                return acc;
+            }, {});
+            
+            const sortedDiagnoses = Object.entries(diagnosisCounts)
+                .sort(([,a], [,b]) => b - a)
+                .slice(0, 5);
+            
+            const data = [{
+                x: sortedDiagnoses.map(([diagnosis]) => diagnosis),
+                y: sortedDiagnoses.map(([, count]) => count),
+                type: 'bar',
+                marker: {
+                    color: '#667eea'
+                }
+            }];
+            
+            const layout = {
+                margin: { t: 20, b: 40, l: 40, r: 20 },
+                font: { family: 'Segoe UI' },
+                xaxis: { title: 'Diagnosis' },
+                yaxis: { title: 'Count' }
+            };
+            
+            Plotly.newPlot('trendChart', data, layout, {responsive: true});
+        }
+
+        function updatePerformanceMetrics() {
+            const metrics = document.querySelectorAll('#performanceMetrics .stat-value');
+            metrics[0].textContent = '45.2 MB';
+            metrics[1].textContent = '12.8 MB';
+            metrics[2].textContent = '24 completed';
+            metrics[3].textContent = new Date().toLocaleTimeString();
+        }
+
+        // Column analysis
+        function analyzeColumn() {
+            const columnName = document.getElementById('columnSelect').value;
+            if (!columnName || !currentData.length) return;
+            
+            const columnData = currentData.map(d => d[columnName]);
+            const analysisDiv = document.getElementById('columnAnalysis');
+            
+            let analysis = `
+                <div class="card" style="margin-top: 1rem;">
+                    <h4>Analysis for: ${columnName}</h4>
+                    <div class="column-stats">
+                        <div class="stat-item">
+                            <div class="stat-value">${columnData.length}</div>
+                            <div class="stat-label">Total Values</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value">${new Set(columnData).size}</div>
+                            <div class="stat-label">Unique Values</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value">${columnData.filter(v => v == null).length}</div>
+                            <div class="stat-label">Null Values</div>
+                        </div>
+            `;
+            
+            if (typeof columnData[0] === 'number') {
+                const numbers = columnData.filter(v => typeof v === 'number');
+                const avg = numbers.reduce((a, b) => a + b, 0) / numbers.length;
+                const min = Math.min(...numbers);
+                const max = Math.max(...numbers);
+                
+                analysis += `
+                        <div class="stat-item">
+                            <div class="stat-value">${avg.toFixed(2)}</div>
+                            <div class="stat-label">Average</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value">${min}</div>
+                            <div class="stat-label">Minimum</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value">${max}</div>
+                            <div class="stat-label">Maximum</div>
+                        </div>
+                `;
+            }
+            
+            analysis += `
+                    </div>
+                    <div id="columnChart" style="height: 300px; margin-top: 1rem;"></div>
+                </div>
+            `;
+            
+            analysisDiv.innerHTML = analysis;
+            
+            // Create column chart
+            setTimeout(() => createColumnChart(columnName, columnData), 100);
+        }
+
+        function createColumnChart(columnName, columnData) {
+            if (typeof columnData[0] === 'number') {
+                // Histogram for numeric data
+                const data = [{
+                    x: columnData,
+                    type: 'histogram',
+                    marker: { color: '#667eea' }
+                }];
+                
+                const layout = {
+                    title: `Distribution of ${columnName}`,
+                    margin: { t: 40, b: 40, l: 40, r: 20 },
+                    font: { family: 'Segoe UI' }
+                };
+                
+                Plotly.newPlot('columnChart', data, layout, {responsive: true});
+            } else {
+                // Bar chart for categorical data
+                const counts = columnData.reduce((acc, val) => {
+                    acc[val] = (acc[val] || 0) + 1;
+                    return acc;
+                }, {});
+                
+                const sortedEntries = Object.entries(counts)
+                    .sort(([,a], [,b]) => b - a)
+                    .slice(0, 10);
+                
+                const data = [{
+                    x: sortedEntries.map(([key]) => key),
+                    y: sortedEntries.map(([, value]) => value),
+                    type: 'bar',
+                    marker: { color: '#667eea' }
+                }];
+                
+                const layout = {
+                    title: `Top Values in ${columnName}`,
+                    margin: { t: 40, b: 60, l: 40, r: 20 },
+                    font: { family: 'Segoe UI' },
+                    xaxis: { title: columnName },
+                    yaxis: { title: 'Count' }
+                };
+                
+                Plotly.newPlot('columnChart', data, layout, {responsive: true});
+            }
+        }
+
+        // SQL Query functions
+        function executeQuery() {
+            const query = document.getElementById('sqlQuery').value.trim();
+            if (!query) {
+                showAlert('Please enter a SQL query', 'error');
+                return;
+            }
+            
+            if (!isConnected) {
+                showAlert('Please connect to a Hudi table first', 'warning');
+                return;
+            }
+            
+            showAlert('Executing query...', 'warning');
+            
+            // Add to history if not already there
+            if (!queryHistory.includes(query)) {
+                queryHistory.unshift(query);
+                if (queryHistory.length > 10) queryHistory.pop();
+                updateQueryHistory();
+            }
+            
+            // Simulate query execution
+            setTimeout(() => {
+                const resultsDiv = document.getElementById('queryResults');
+                const containerDiv = document.getElementById('resultsContainer');
+                
+                // Generate sample results based on query
+                let results = currentData.slice(0, 100); // Limit for demo
+                
+                let tableHtml = '<table class="data-table"><thead><tr>';
+                columns.forEach(col => {
+                    tableHtml += `<th>${col}</th>`;
+                });
+                tableHtml += '</tr></thead><tbody>';
+                
+                results.slice(0, 20).forEach(row => {
+                    tableHtml += '<tr>';
+                    columns.forEach(col => {
+                        tableHtml += `<td>${row[col] || ''}</td>`;
+                    });
+                    tableHtml += '</tr>';
+                });
+                tableHtml += '</tbody></table>';
+                
+                containerDiv.innerHTML = `
+                    <p><strong>Query executed successfully!</strong></p>
+                    <p>Execution time: 0.${Math.floor(Math.random() * 999)}s | Rows returned: ${results.length}</p>
+                    ${tableHtml}
+                `;
+                
+                resultsDiv.style.display = 'block';
+                showAlert('Query executed successfully!', 'success');
+            }, 1500);
+        }
+
+        function saveQuery() {
+            const query = document.getElementById('sqlQuery').value.trim();
+            if (!query) {
+                showAlert('Please enter a query to save', 'error');
+                return;
+            }
+            
+            const name = prompt('Enter a name for this query:');
+            if (name) {
+                showAlert(`Query "${name}" saved successfully!`, 'success');
+            }
+        }
+
+        function downloadResults() {
+            if (!isConnected) {
+                showAlert('No results to download', 'warning');
+                return;
+            }
+            
+            // Create CSV content
+            let csvContent = columns.join(',') + '\n';
+            currentData.slice(0, 100).forEach(row => {
+                csvContent += columns.map(col => row[col] || '').join(',') + '\n';
+            });
+            
+            // Download file
+            const blob = new Blob([csvContent], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `query_results_${new Date().toISOString().split('T')[0]}.csv`;
+            a.click();
+            window.URL.revokeObjectURL(url);
+            
+            showAlert('Results downloaded successfully!', 'success');
+        }
+
+        function updateQueryHistory() {
+            const historyDiv = document.getElementById('queryHistory');
+            historyDiv.innerHTML = '';
+            
+            queryHistory.forEach(query => {
+                const div = document.createElement('div');
+                div.className = 'query-item';
+                div.textContent = query;
+                div.onclick = () => {
+                    document.getElementById('sqlQuery').value = query;
+                };
+                historyDiv.appendChild(div);
+            });
+        }
+
+        // Analytics functions
+        function toggleAddChart() {
+            const form = document.getElementById('addChartForm');
+            form.classList.toggle('show');
+        }
+
+        function addChart() {
+            const chartType = document.getElementById('chartType').value;
+            const chartTitle = document.getElementById('chartTitle').value;
+            const xColumn = document.getElementById('xColumn').value;
+            const yColumn = document.getElementById('yColumn').value;
+            
+            if (!chartTitle) {
+                showAlert('Please enter a chart title', 'error');
+                return;
+            }
+            
+            if (!isConnected) {
+                showAlert('Please connect to a data source first', 'warning');
+                return;
+            }
+            
+            const chartsGrid = document.getElementById('analyticsCharts');
+            const chartId = `chart_${Date.now()}`;
+            
+            const chartCard = document.createElement('div');
+            chartCard.className = 'chart-card';
+            chartCard.innerHTML = `
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div class="chart-title">${chartTitle}</div>
+                    <button class="btn btn-danger" style="padding: 0.25rem 0.5rem; font-size: 0.8rem;" onclick="removeChart(this)">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div id="${chartId}" style="height: 300px;"></div>
+            `;
+            
+            chartsGrid.appendChild(chartCard);
+            
+            // Create the chart
+            setTimeout(() => createCustomChart(chartId, chartType, xColumn, yColumn), 100);
+            
+            // Reset form
+            document.getElementById('chartTitle').value = '';
+            document.getElementById('addChartForm').classList.remove('show');
+            
+            showAlert(`Chart "${chartTitle}" added successfully!`, 'success');
+        }
+
+        function createCustomChart(chartId, chartType, xColumn, yColumn) {
+            if (!currentData.length) return;
+            
+            let data, layout;
+            
+            switch (chartType) {
+                case 'bar':
+                    if (xColumn && currentData[0][xColumn]) {
+                        const counts = currentData.reduce((acc, d) => {
+                            acc[d[xColumn]] = (acc[d[xColumn]] || 0) + 1;
+                            return acc;
+                        }, {});
+                        
+                        const sortedEntries = Object.entries(counts)
+                            .sort(([,a], [,b]) => b - a)
+                            .slice(0, 10);
+                        
+                        data = [{
+                            x: sortedEntries.map(([key]) => key),
+                            y: sortedEntries.map(([, value]) => value),
+                            type: 'bar',
+                            marker: { color: '#667eea' }
+                        }];
+                    }
+                    break;
+                    
+                case 'pie':
+                    if (xColumn && currentData[0][xColumn]) {
+                        const counts = currentData.reduce((acc, d) => {
+                            acc[d[xColumn]] = (acc[d[xColumn]] || 0) + 1;
+                            return acc;
+                        }, {});
+                        
+                        data = [{
+                            values: Object.values(counts),
+                            labels: Object.keys(counts),
+                            type: 'pie',
+                            marker: {
+                                colors: ['#667eea', '#764ba2', '#f093fb', '#48c6ef', '#6f86d6']
+                            }
+                        }];
+                    }
+                    break;
+                    
+                case 'line':
+                    if (xColumn && yColumn && currentData[0][xColumn] && currentData[0][yColumn]) {
+                        const grouped = currentData.reduce((acc, d) => {
+                            const key = d[xColumn];
+                            if (!acc[key]) acc[key] = [];
+                            acc[key].push(d[yColumn]);
+                            return acc;
+                        }, {});
+                        
+                        const avgData = Object.entries(grouped).map(([key, values]) => ({
+                            x: key,
+                            y: values.reduce((a, b) => a + b, 0) / values.length
+                        }));
+                        
+                        data = [{
+                            x: avgData.map(d => d.x),
+                            y: avgData.map(d => d.y),
+                            type: 'scatter',
+                            mode: 'lines+markers',
+                            marker: { color: '#667eea' }
+                        }];
+                    }
+                    break;
+                    
+                case 'scatter':
+                    if (xColumn && yColumn && currentData[0][xColumn] && currentData[0][yColumn]) {
+                        data = [{
+                            x: currentData.map(d => d[xColumn]).filter(v => v != null),
+                            y: currentData.map(d => d[yColumn]).filter(v => v != null),
+                            type: 'scatter',
+                            mode: 'markers',
+                            marker: { color: '#667eea' }
+                        }];
+                    }
+                    break;
+            }
+            
+            layout = {
+                margin: { t: 20, b: 40, l: 40, r: 20 },
+                font: { family: 'Segoe UI' }
+            };
+            
+            if (data) {
+                Plotly.newPlot(chartId, data, layout, {responsive: true});
+            }
+        }
+
+        function removeChart(button) {
+            button.closest('.chart-card').remove();
+            showAlert('Chart removed successfully!', 'success');
+        }
+
+        // Utility functions
+        function showAlert(message, type) {
+            const alertContainer = document.getElementById('alertContainer');
+            const alert = document.createElement('div');
+            alert.className = `alert alert-${type} show`;
+            alert.innerHTML = `
+                <span>${message}</span>
+                <button onclick="this.parentElement.remove()" style="float: right; background: none; border: none; font-size: 1.2rem; cursor: pointer;">&times;</button>
+            `;
+            
+            alertContainer.appendChild(alert);
+            
+            setTimeout(() => {
+                if (alert.parentElement) {
+                    alert.remove();
+                }
+            }, 5000);
+        }
+
+        // Initialize data preview
+        function updateDataPreview() {
+            if (!isConnected || !currentData.length) {
+                document.getElementById('dataPreview').innerHTML = '<p>Connect to a Hudi table to preview data...</p>';
+                return;
+            }
+            
+            let tableHtml = '<table class="data-table"><thead><tr>';
+            columns.forEach(col => {
+                tableHtml += `<th>${col}</th>`;
+            });
+            tableHtml += '</tr></thead><tbody>';
+            
+            currentData.slice(0, 10).forEach(row => {
+                tableHtml += '<tr>';
+                columns.forEach(col => {
+                    tableHtml += `<td>${row[col] || ''}</td>`;
+                });
+                tableHtml += '</tr>';
+            });
+            tableHtml += '</tbody></table>';
+            
+            document.getElementById('dataPreview').innerHTML = tableHtml;
+        }
+
+        // Initialize the application
+        document.addEventListener('DOMContentLoaded', function() {
+            updateConnectionStatus();
+            updateQueryHistory();
+            
+            // Update performance metrics every 30 seconds
+            setInterval(updatePerformanceMetrics, 30000);
+            
+            // Set up event listeners for data explorer
+            const observer = new MutationObserver((mutations) => {
+                mutations.forEach((mutation) => {
+                    if (mutation.type === 'childList' && mutation.target.id === 'explorer') {
+                        if (mutation.target.classList.contains('active')) {
+                            updateDataPreview();
+                        }
+                    }
+                });
+            });
+            
+            observer.observe(document.getElementById('explorer'), {
+                attributes: true,
+                attributeFilter: ['class']
+            });
+        });
+    </script>
+</body>
+</html>

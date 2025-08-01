@@ -1,0 +1,72 @@
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+        <h1><i class="fas fa-tachometer-alt"></i> Dashboard Overview</h1>
+        <div style="font-size: 0.9rem; color: #6b7280;">
+            Last updated: {{ current_time }}
+        </div>
+    </div>
+
+    {% if table_loaded %}
+        <!-- KPI Cards -->
+        {% if kpis %}
+        <div class="kpi-grid">
+            {% for kpi in kpis %}
+            <div class="kpi-card">
+                <div class="kpi-value">{{ kpi.value }}</div>
+                <div class="kpi-title">{{ kpi.title }}</div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- Charts -->
+        {% if viz_charts %}
+        <div class="charts-grid">
+            {% for chart in viz_charts %}
+            <div class="chart-card">
+                <div class="chart-title">{{ chart.title }}</div>
+                <div id="{{ chart.chart_id }}" style="height: 300px;"></div>
+                <script>
+                    (function() {
+                        const chartData = {{ chart.chart_json | safe }};
+                        chartData.layout = chartData.layout || {};
+                        chartData.layout.margin = { t: 20, b: 40, l: 40, r: 20 };
+                        chartData.layout.font = { family: 'Segoe UI' };
+                        Plotly.newPlot('{{ chart.chart_id }}', chartData.data, chartData.layout, {responsive: true});
+                    })();
+                </script>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- Performance Metrics -->
+        <div class="card" style="background: linear-gradient(135deg, #1f2937, #374151); color: white;">
+            <h3><i class="fas fa-server"></i> Performance Metrics</h3>
+            <div class="column-stats">
+                <div class="stat-item" style="background: rgba(255, 255, 255, 0.1); color: white;">
+                    <div class="stat-value" style="color: #60a5fa;">{{ row_count if row_count else 0 }}</div>
+                    <div class="stat-label" style="color: #d1d5db;">Records Loaded</div>
+                </div>
+                <div class="stat-item" style="background: rgba(255, 255, 255, 0.1); color: white;">
+                    <div class="stat-value" style="color: #34d399;">{{ table_name if table_name else 'N/A' }}</div>
+                    <div class="stat-label" style="color: #d1d5db;">Active Table</div>
+                </div>
+            </div>
+        </div>
+    {% else %}
+        <div class="card" style="text-align: center; padding: 4rem 2rem;">
+            <i class="fas fa-database" style="font-size: 4rem; color: #d1d5db; margin-bottom: 2rem;"></i>
+            <h2 style="color: #6b7280; margin-bottom: 1rem;">No Data Source Connected</h2>
+            <p style="color: #9ca3af; margin-bottom: 2rem;">Connect to a Hudi table to start exploring your data</p>
+            <a href="{{ url_for('connect') }}" class="btn btn-primary">
+                <i class="fas fa-plug"></i> Connect to Hudi Table
+            </a>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

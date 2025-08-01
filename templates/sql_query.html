@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card">
+    <h2><i class="fas fa-code"></i> SQL Query Interface</h2>
+    
+    {% if not table_loaded %}
+        <div class="alert alert-warning">
+            Please connect to a Hudi dataset first before running queries.
+            <a href="{{ url_for('connect') }}" class="btn btn-primary" style="margin-left: 1rem;">Connect</a>
+        </div>
+    {% endif %}
+    
+    <form method="POST">
+        <div class="form-group">
+            <label class="form-label">SQL Query</label>
+            <textarea name="query" id="query" class="form-control" 
+                      placeholder="SELECT * FROM {{ table_name or 'your_table' }} LIMIT 100" 
+                      style="font-family: 'Courier New', monospace;">{{ query or '' }}</textarea>
+        </div>
+        
+        <div style="display: flex; gap: 1rem; margin-bottom: 1rem;">
+            <button type="submit" name="action" value="execute" class="btn btn-primary" {{ 'disabled' if not table_loaded }}>
+                <i class="fas fa-play"></i> Execute Query
+            </button>
+            <button type="button" class="btn btn-success" onclick="showSaveModal()" {{ 'disabled' if not table_loaded }}>
+                <i class="fas fa-save"></i> Save Query
+            </button>
+            {% if query_result %}
+            <a href="{{ url_for('download_csv') }}" class="btn btn-secondary">
+                <i class="fas fa-download"></i> Download CSV
+            </a>
+            {% endif %}
+        </div>
+        
+        <!-- Save Query Modal (Simple version) -->
+        <div id="saveModal" style="display: none; margin-top: 1rem; padding: 1rem; background: #f8fafc; border-radius: 10px;">
+            <div class="form-group">
+                <label class="form-label">Query Name</label>
+                <input type="text" name="query_name" class="form-control" placeholder="Enter a name for this query">
+            </div>
+            <button type="submit" name="action" value="save" class="btn btn-success">Save</button>
+            <button type="button" class="btn btn-secondary" onclick="hideSaveModal()">Cancel</button>
+        </div>
+    </form>
+</div>
+
+{% if query_history or saved_views %}
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem;">
+    {% if query_history %}
+    <div class="card">
+        <h3><i class="fas fa-history"></i> Query History</h3>
+        <div class="query-history">
+            {% for history_query in query_history %}
+            <div class="query-item" onclick="loadQuery(`{{ history_query|replace('`', '\\`') }}`)">
+                {{ history_query }}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+    
+    {% if saved_views %}
+    <div class="card">
+        <h3><i class="fas fa-bookmark"></i> Saved Queries</h3>
+        <div style="max-height: 200px; overflow-y: auto;">
+            {% for name, saved_query in saved_views.items() %}
+            <div style="padding: 0.5rem; margin-bottom: 0.5rem; background: #f3f4f6; border-radius: 5px; display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-weight: 500;">{{ name }}</span>
+                <a href="{{ url_for('execute_saved_query', query_name=name) }}" class="btn btn-primary" style="padding: 0.25rem 0.5rem; font-size: 0.8rem;">
+                    <i class="fas fa-play"></i> Run
+                </a>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+{% if error %}
+<div class="card">
+    <h3><i class="fas fa-exclamation-triangle"></i> Query Error</h3>
+    <div class="alert alert-danger">
+        <strong>Error:</strong> {{ error }}
+    </div>
+</div>
+{% endif %}
+
+{% if query_result %}
+<div class="card">
+    <h3><i class="fas fa-table"></i> Query Results</h3>
+    <div style="margin-bottom: 1rem;">
+        <strong>Execution Time:</strong> {{ "%.3f"|format(execution_time) }}s | 
+        <strong>Rows:</strong> {{ result_count }} 
+        {% if result_count > 100 %}(showing first 100){% endif %}
+    </div>
+    <div style="overflow-x: auto;">
+        {{ query_result | safe }}
+    </div>
+    
+    {% if numeric_columns %}
+    <div style="margin-top: 2rem;">
+        <h4><i class="fas fa-chart-line"></i> Quick Visualization</h4>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+            <div class="form-group">
+                <label class="form-label">Chart Type</label>
+                <select id="quickChartType" class="form-control">
+                    <option value="bar">Bar Chart</option>
+                    <option value="line">Line Chart</option>
+                    <option value="scatter">Scatter Plot</option>
+                    <option value="histogram">Histogram</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">X Column</label>
+                <select id="quickChartX" class="form-control">
+                    {% for col in all_columns %}
+                    <option value="{{ col }}">{{ col }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Y Column</label>
+                <select id="quickChartY" class="form-control">
+                    <option value="">Count</option>
+                    {% for col in numeric_columns %}
+                    <option value="{{ col }}">{{ col }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <button type="button" class="btn btn-primary" onclick="createQuickChart()">
+            <i class="fas fa-chart-bar"></i> Generate Chart
+        </button>
+        <div id="quickChart" style="height: 400px; margin-top: 1rem;"></div>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+<script>
+function showSaveModal() {
+    const query = document.getElementById('query').value.trim();
+    if (!query) {
+        alert('Please enter a query to save');
+        return;
+    }
+    document.getElementById('saveModal').style.display = 'block';
+}
+
+function hideSaveModal() {
+    document.getElementById('saveModal').style.display = 'none';
+}
+
+function createQuickChart() {
+    // This would integrate with your existing chart creation logic
+    // For now, just show a placeholder
+    document.getElementById('quickChart').innerHTML = '<p style="text-align: center; padding: 2rem; color: #6b7280;">Chart visualization would appear here</p>';
+}
+</script>
+{% endblock %}
